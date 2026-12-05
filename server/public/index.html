@@ -1,1 +1,526 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>مافيا: الإرث القوطي — أونلاين</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --bg: #0b090c;
+      --card: #161219;
+      --gold: #d4af37;
+      --gold-soft: rgba(212, 175, 55, 0.22);
+      --crimson: #a81c34;
+      --text: #f3ede2;
+      --muted: #9c9288;
+      --ok: #2ea043;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; }
+    body {
+      margin: 0; background: radial-gradient(circle at top, #1d1421, var(--bg) 65%);
+      color: var(--text); min-height: 100vh; display: flex; flex-direction: column;
+    }
+    .hidden { display: none !important; }
+    .btn {
+      background: linear-gradient(135deg, #b88a24, #d4af37); color: #120d08;
+      border: none; border-radius: 12px; padding: 11px 16px; font-weight: 700;
+      cursor: pointer; font-size: 14px; transition: transform .12s ease, opacity .15s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn-dark { background: #241d29; color: var(--text); border: 1px solid var(--gold-soft); }
+    .btn-red { background: linear-gradient(135deg, #7c1325, #b4223b); color: #fff; }
+    .btn-sm { padding: 7px 11px; font-size: 12px; border-radius: 9px; }
+    input, textarea, select {
+      width: 100%; background: #100d13; color: var(--text);
+      border: 1px solid var(--gold-soft); border-radius: 10px; padding: 10px 12px;
+      font-size: 14px; outline: none;
+    }
+    input:focus, textarea:focus { border-color: var(--gold); }
 
+    /* Lobby */
+    #lobby {
+      max-width: 440px; width: 100%; margin: 24px auto; padding: 20px;
+      background: var(--card); border: 1px solid var(--gold-soft); border-radius: 20px;
+      box-shadow: 0 20px 50px rgba(0,0,0,.6);
+    }
+    .logo { text-align: center; margin-bottom: 18px; }
+    .logo h1 { margin: 0; color: var(--gold); font-size: 26px; letter-spacing: .5px; }
+    .logo p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    .sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .size-opt {
+      padding: 10px; text-align: center; border-radius: 10px; cursor: pointer;
+      background: #110e15; border: 1px solid var(--gold-soft); font-weight: 700;
+    }
+    .size-opt.active { border-color: var(--gold); background: rgba(212,175,55,.14); color: var(--gold); }
+    .row { display: flex; gap: 8px; }
+
+    /* Waiting Room */
+    #waiting {
+      max-width: 480px; width: 100%; margin: 18px auto; padding: 18px;
+      background: var(--card); border: 1px solid var(--gold-soft); border-radius: 18px;
+    }
+    .code-box {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #100d13; padding: 10px 14px; border-radius: 12px; border: 1px dashed var(--gold);
+      margin-bottom: 14px;
+    }
+    .player-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 12px; border-radius: 10px; background: #120f16; margin-bottom: 7px;
+      border: 1px solid rgba(255,255,255,.06);
+    }
+    .badge { font-size: 11px; padding: 3px 8px; border-radius: 99px; font-weight: 700; }
+    .badge.ok { background: rgba(46,160,67,.2); color: #5ce077; }
+    .badge.wait { background: rgba(255,255,255,.08); color: var(--muted); }
+
+    /* Game Table */
+    #game {
+      max-width: 520px; width: 100%; margin: 0 auto; padding: 10px 12px 14px;
+      display: flex; flex-direction: column; height: 100vh; gap: 8px;
+    }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      background: rgba(22,18,25,.9); border: 1px solid var(--gold-soft);
+      border-radius: 99px; padding: 6px 12px; font-size: 13px;
+    }
+    .phase-pill { color: var(--gold); font-weight: 700; }
+    .timer {
+      background: #231926; padding: 3px 10px; border-radius: 99px; font-weight: 800;
+      border: 1px solid var(--gold-soft);
+    }
+    .timer.urgent { border-color: var(--crimson); color: #ff6b81; animation: pulse 1s infinite; }
+    @keyframes pulse { 50% { transform: scale(1.07); } }
+
+    .table-wrap {
+      position: relative; flex: 1; min-height: 290px; display: flex;
+      align-items: center; justify-content: center;
+    }
+    .table-surface {
+      width: 220px; height: 220px; border-radius: 50%;
+      background: radial-gradient(circle, #222026 0%, #111014 68%, #09080a 100%);
+      border: 8px solid #1e181d;
+      box-shadow: 0 0 0 2px var(--gold-soft), inset 0 0 28px rgba(0,0,0,.9), 0 18px 40px rgba(0,0,0,.75);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 16px; position: relative; z-index: 1;
+    }
+    .table-surface small { color: var(--muted); font-size: 11px; }
+    .table-surface strong { color: var(--gold); font-size: 14px; margin-top: 4px; }
+    svg#voteLines {
+      position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2;
+    }
+    .seat {
+      position: absolute; width: 68px; text-align: center; z-index: 3;
+      transform: translate(-50%, -50%); cursor: pointer; transition: transform .15s;
+    }
+    .seat:active { transform: translate(-50%, -50%) scale(.95); }
+    .seat.dead { opacity: .45; filter: grayscale(1); }
+    .seat.accused .avatar { box-shadow: 0 0 18px #ff3b5c; border-color: #ff3b5c; }
+    .seat.selected .avatar { box-shadow: 0 0 16px var(--gold); border-color: var(--gold); }
+    .avatar {
+      width: 46px; height: 46px; border-radius: 50%; margin: 0 auto 3px;
+      background: #241d29; border: 2px solid var(--gold-soft);
+      display: flex; align-items: center; justify-content: center; font-weight: 800;
+      font-size: 16px; color: var(--gold); position: relative; overflow: hidden;
+    }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .vote-badge {
+      position: absolute; top: -4px; right: -4px; background: var(--crimson); color: #fff;
+      font-size: 10px; font-weight: 800; width: 18px; height: 18px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .seat-name {
+      font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      background: rgba(11,9,12,.82); padding: 1px 5px; border-radius: 6px;
+    }
+
+    .chat-box {
+      background: rgba(16,13,19,.92); border: 1px solid var(--gold-soft);
+      border-radius: 14px; padding: 8px; height: 135px; display: flex; flex-direction: column;
+    }
+    .chat-msgs { flex: 1; overflow-y: auto; font-size: 12.5px; line-height: 1.5; padding-left: 4px; }
+    .msg-sys { color: var(--gold); }
+    .chat-input { display: flex; gap: 6px; margin-top: 6px; }
+    .chat-input input { padding: 7px 10px; font-size: 13px; }
+
+    .actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .actions .btn { padding: 9px 4px; font-size: 12px; }
+
+    /* Modal */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 20;
+      display: flex; align-items: center; justify-content: center; padding: 18px;
+    }
+    .modal {
+      background: var(--card); border: 1px solid var(--gold); border-radius: 16px;
+      padding: 18px; max-width: 380px; width: 100%; text-align: center;
+    }
+    .modal h3 { margin: 0 0 8px; color: var(--gold); }
+  </style>
+</head>
+<body>
+
+  <!-- LOBBY -->
+  <div id="lobby">
+    <div class="logo">
+      <h1>مافيا: الإرث القوطي</h1>
+      <p>طاولة الظل — اللعب أونلاين دون حكم</p>
+    </div>
+    <div class="field">
+      <label>اسمك الظاهر</label>
+      <input id="inpName" placeholder="مثال: سيف" maxlength="18" />
+    </div>
+    <div class="field">
+      <label>اسم المستخدم الفريد</label>
+      <input id="inpUser" placeholder="مثال: saif99" maxlength="18" />
+    </div>
+    <div class="field">
+      <label>عدد اللاعبين عند إنشاء غرفة جديدة</label>
+      <div class="sizes">
+        <div class="size-opt active" data-size="6">٦ لاعبين</div>
+        <div class="size-opt" data-size="8">٨ لاعبين</div>
+        <div class="size-opt" data-size="12">١٢ لاعباً</div>
+      </div>
+    </div>
+    <div class="field">
+      <button class="btn" style="width:100%" onclick="createRoom()">إنشاء غرفة جديدة</button>
+    </div>
+    <div class="field" style="margin-top:14px; border-top:1px solid var(--gold-soft); padding-top:12px;">
+      <label>أو الانضمام برمز غرفة</label>
+      <div class="row">
+        <input id="inpCode" placeholder="رمز الغرفة (مثال: A4K9)" style="text-transform:uppercase" />
+        <button class="btn btn-dark" onclick="joinRoom()">دخول</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WAITING ROOM -->
+  <div id="waiting" class="hidden">
+    <div class="code-box">
+      <div>
+        <small style="color:var(--muted)">رمز الغرفة</small><br />
+        <strong id="waitCode" style="color:var(--gold); font-size:20px; letter-spacing:2px;"></strong>
+      </div>
+      <button class="btn btn-dark btn-sm" onclick="copyInvite()">نسخ رابط الدعوة</button>
+    </div>
+    <div id="waitPlayers"></div>
+    <div class="row" style="margin-top:12px;">
+      <button class="btn" style="flex:1" onclick="markReady()">جاهز للعب</button>
+    </div>
+  </div>
+
+  <!-- GAME TABLE -->
+  <div id="game" class="hidden">
+    <div class="topbar">
+      <span class="phase-pill" id="phaseLabel">الليل ١</span>
+      <span class="timer" id="timerLabel">00:40</span>
+      <div class="row" style="gap:4px;">
+        <button class="btn btn-dark btn-sm" id="narratorBtn" onclick="toggleNarrator()">🗣️ الراوي</button>
+        <button class="btn btn-dark btn-sm hidden" id="skipBtn" onclick="skipTurn()">تخطي</button>
+      </div>
+    </div>
+
+    <div class="table-wrap" id="tableWrap">
+      <svg id="voteLines"></svg>
+      <div class="table-surface">
+        <small id="aliveCount">٨ / ٨ أحياء</small>
+        <strong id="tableHint">اضغط على لاعب لاختياره</strong>
+      </div>
+    </div>
+
+    <div class="chat-box">
+      <div class="chat-msgs" id="chatMsgs"></div>
+      <div class="chat-input">
+        <input id="chatInp" placeholder="اكتب رسالة للطاولة..." onkeydown="if(event.key==='Enter')sendChat()" />
+        <button class="btn btn-sm" onclick="sendChat()">إرسال</button>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-dark" onclick="showRoleModal()">دوري</button>
+      <button class="btn btn-dark" onclick="openWillModal()">الوصية</button>
+      <button class="btn btn-red" onclick="castVote()">تصويت</button>
+      <button class="btn" onclick="useAbility()">القدرة</button>
+    </div>
+  </div>
+
+  <!-- MODAL -->
+  <div id="modalBg" class="modal-bg hidden" onclick="if(event.target===this)closeModal()">
+    <div class="modal" id="modalBody"></div>
+  </div>
+
+<script>
+const ROLE_INFO = {
+  godfather: { name: 'شيخ المافيا', desc: 'قائد المافيا: يختار الضحية ليلاً ويظهر للمحقق كمواطن أو حسب القواعد.' },
+  silencer: { name: 'مافيا التسكيت', desc: 'يختار لاعباً ليلاً لمنعه من الكلام والتصويت في النهار.' },
+  mafia: { name: 'مافيا مأجور', desc: 'يساعد فريق المافيا في القضاء على المدينة.' },
+  detective: { name: 'المحقق', desc: 'يفحص لاعباً كل ليلة ليعرف إن كان من المافيا أم لا.' },
+  doctor: { name: 'الطبيب', desc: 'يحمي لاعباً واحداً كل ليلة من الاغتيال.' },
+  sniper: { name: 'القناص', desc: 'يملك رصاصة واحدة طوال اللعبة لاقتناص من يشك به ليلاً.' },
+  mayor: { name: 'العمدة', desc: 'يمكنه كشف كرته نهاراً ليُحسب صوته بـ ٣ أصوات.' },
+  brave: { name: 'المواطن الشجاع', desc: 'إذا تم اغتياله، يأخذ معه لاعباً آخر.' },
+  citizen: { name: 'مواطن صالح', desc: 'يعتمد على الذكاء والنقاش لاكتشاف المافيا.' },
+  jester: { name: 'الجوكر', desc: 'يفوز وحده إذا أقنع الطاولة بإعدامه بالتصويت!' }
+};
+
+const PHASE_NAMES = {
+  WAITING_ROOM: 'غرفة الانتظار',
+  ROLE_REVEAL: 'كشف الأدوار',
+  INTRO_ROUND: 'جولة التعارف',
+  NIGHT: 'الليل',
+  DAY: 'النهار والتصويت',
+  DEFENSE: 'جولة التبرير',
+  FINAL_VOTE: 'التصويت النهائي',
+  VICTORY: 'نهاية الجولة'
+};
+
+const socket = io();
+let selectedSize = 6;
+let myId = localStorage.getItem('mafia_pid') || ('p_' + Math.random().toString(36).slice(2, 9));
+localStorage.setItem('mafia_pid', myId);
+let roomCode = '';
+let roomState = null;
+let selectedTargetId = null;
+let narratorOn = true;
+let myWill = '';
+
+// Check ?room= in URL
+const urlParams = new URLSearchParams(location.search);
+if (urlParams.get('room')) {
+  document.getElementById('inpCode').value = urlParams.get('room').toUpperCase();
+}
+
+document.querySelectorAll('.size-opt').forEach(el => {
+  el.onclick = () => {
+    document.querySelectorAll('.size-opt').forEach(x => x.classList.remove('active'));
+    el.classList.add('active');
+    selectedSize = Number(el.dataset.size);
+  };
+});
+
+function getProfile() {
+  const displayName = document.getElementById('inpName').value.trim() || 'لاعب';
+  const username = (document.getElementById('inpUser').value.trim() || displayName).replace(/\s+/g, '_');
+  return { id: myId, displayName, username };
+}
+
+function createRoom() {
+  roomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+  socket.emit('room:join', { code: roomCode, name: 'طاولة الظل', size: selectedSize, player: getProfile() });
+}
+
+function joinRoom() {
+  const code = document.getElementById('inpCode').value.trim().toUpperCase();
+  if (!code) return alert('أدخل رمز الغرفة أولاً');
+  roomCode = code;
+  socket.emit('room:join', { code: roomCode, name: 'طاولة الظل', size: 6, player: getProfile() });
+}
+
+function copyInvite() {
+  const link = `${location.origin}?room=${roomCode}`;
+  navigator.clipboard?.writeText(link);
+  alert('تم نسخ رابط الدعوة:\n' + link);
+}
+
+function markReady() {
+  socket.emit('room:ready', { code: roomCode, playerId: myId });
+}
+
+function skipTurn() {
+  socket.emit('phase:skip', { code: roomCode, playerId: myId });
+}
+
+function sendChat() {
+  const inp = document.getElementById('chatInp');
+  const text = inp.value.trim();
+  if (!text) return;
+  socket.emit('chat:send', { code: roomCode, playerId: myId, text });
+  inp.value = '';
+}
+
+function castVote() {
+  if (!selectedTargetId) return alert('اضغط على مقعد اللاعب الذي تريد التصويت ضده أولاً');
+  socket.emit('vote:cast', { code: roomCode, voterId: myId, targetId: selectedTargetId });
+}
+
+function useAbility() {
+  const me = roomState?.players?.find(p => p.id === myId);
+  if (me?.role === 'mayor') {
+    socket.emit('ability:use', { code: roomCode, playerId: myId });
+    return;
+  }
+  if (!selectedTargetId) return alert('اضغط على مقعد اللاعب المستهدف أولاً');
+  socket.emit('ability:use', { code: roomCode, playerId: myId, targetId: selectedTargetId });
+}
+
+function speak(text) {
+  if (!narratorOn || !('speechSynthesis' in window)) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ar-SA';
+    u.pitch = 0.82;
+    u.rate = 0.95;
+    speechSynthesis.speak(u);
+  } catch (_) {}
+}
+
+function toggleNarrator() {
+  narratorOn = !narratorOn;
+  document.getElementById('narratorBtn').textContent = narratorOn ? '🗣️ الراوي' : '🔇 صامت';
+}
+
+function showRoleModal() {
+  const me = roomState?.players?.find(p => p.id === myId);
+  const info = ROLE_INFO[me?.role] || { name: 'لم يُوزع بعد', desc: 'انتظر بدء الجولة.' };
+  openModal(`<h3>${info.name}</h3><p style="color:var(--muted);line-height:1.6">${info.desc}</p><button class="btn" onclick="closeModal()">إغلاق</button>`);
+}
+
+function openWillModal() {
+  openModal(`
+    <h3>وصيتك السرية</h3>
+    <p style="font-size:12px;color:var(--muted)">تظهر تلقائياً في الدردشة للجميع إذا تم إقصاؤك.</p>
+    <textarea id="willTxt" rows="4" placeholder="اكتب شكوكك أو استنتاجاتك...">${myWill}</textarea>
+    <div class="row" style="margin-top:10px;">
+      <button class="btn" style="flex:1" onclick="saveWill()">حفظ الوصية</button>
+      <button class="btn btn-dark" onclick="closeModal()">إغلاق</button>
+    </div>
+  `);
+}
+
+function saveWill() {
+  myWill = document.getElementById('willTxt').value;
+  socket.emit('will:update', { code: roomCode, playerId: myId, text: myWill });
+  closeModal();
+}
+
+function openModal(html) {
+  document.getElementById('modalBody').innerHTML = html;
+  document.getElementById('modalBg').classList.remove('hidden');
+}
+function closeModal() { document.getElementById('modalBg').classList.add('hidden'); }
+
+function renderWaiting(state) {
+  document.getElementById('lobby').classList.add('hidden');
+  document.getElementById('game').classList.add('hidden');
+  document.getElementById('waiting').classList.remove('hidden');
+  document.getElementById('waitCode').textContent = state.code;
+  document.getElementById('waitPlayers').innerHTML = state.players.map(p => `
+    <div class="player-item">
+      <div><strong>${p.displayName}</strong> <small style="color:var(--muted)">@${p.username}</small></div>
+      <span class="badge ${p.ready ? 'ok' : 'wait'}">${p.ready ? 'جاهز' : 'في الانتظار'}</span>
+    </div>
+  `).join('') + `<p style="text-align:center;color:var(--muted);font-size:12px;">${state.players.length} / ${state.size} لاعبين</p>`;
+}
+
+function renderGame(state) {
+  document.getElementById('lobby').classList.add('hidden');
+  document.getElementById('waiting').classList.add('hidden');
+  document.getElementById('game').classList.remove('hidden');
+
+  const pName = PHASE_NAMES[state.phase] || state.phase;
+  document.getElementById('phaseLabel').textContent = `${pName} • ${state.dayNumber}`;
+  updateTimer(state.secondsLeft);
+
+  const alive = state.players.filter(p => p.alive).length;
+  document.getElementById('aliveCount').textContent = `${alive} / ${state.players.length} أحياء`;
+
+  const showSkip = (state.phase === 'INTRO_ROUND' && state.players[state.introSpeakerIndex]?.id === myId)
+    || (state.phase === 'DEFENSE' && state.accusedPlayerId === myId);
+  document.getElementById('skipBtn').classList.toggle('hidden', !showSkip);
+
+  const wrap = document.getElementById('tableWrap');
+  wrap.querySelectorAll('.seat').forEach(s => s.remove());
+
+  const rect = wrap.getBoundingClientRect();
+  const cx = rect.width / 2, cy = rect.height / 2;
+  const rx = Math.min(cx - 42, 155), ry = Math.min(cy - 38, 132);
+  const posMap = {};
+
+  state.players.forEach((p, i) => {
+    const angle = (i / state.players.length) * Math.PI * 2 - Math.PI / 2;
+    const x = cx + Math.cos(angle) * rx;
+    const y = cy + Math.sin(angle) * ry;
+    posMap[p.id] = { x, y };
+
+    const seat = document.createElement('div');
+    seat.className = `seat ${p.alive ? '' : 'dead'} ${p.id === selectedTargetId ? 'selected' : ''} ${p.id === state.accusedPlayerId ? 'accused' : ''}`;
+    seat.style.left = x + 'px';
+    seat.style.top = y + 'px';
+    seat.onclick = () => {
+      selectedTargetId = p.id;
+      document.getElementById('tableHint').textContent = `المختار: ${p.displayName}`;
+      renderGame(roomState);
+    };
+    seat.innerHTML = `
+      <div class="avatar">
+        ${p.displayName.slice(0, 1)}
+        ${p.votesReceived > 0 ? `<span class="vote-badge">${p.votesReceived}</span>` : ''}
+      </div>
+      <div class="seat-name">${p.displayName}${p.silenced ? ' 🤐' : ''}</div>
+    `;
+    wrap.appendChild(seat);
+  });
+
+  // Draw vote lines
+  const svg = document.getElementById('voteLines');
+  svg.innerHTML = '';
+  if (state.voteMap) {
+    Object.entries(state.voteMap).forEach(([vId, tId]) => {
+      const a = posMap[vId], b = posMap[tId];
+      if (a && b) {
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', a.x); line.setAttribute('y1', a.y);
+        line.setAttribute('x2', b.x); line.setAttribute('y2', b.y);
+        line.setAttribute('stroke', '#d4af37');
+        line.setAttribute('stroke-width', '2');
+        line.setAttribute('stroke-dasharray', '5,4');
+        svg.appendChild(line);
+      }
+    });
+  }
+
+  if (state.phase === 'VICTORY') {
+    const wMap = { mafia: 'فازت المافيا!', town: 'فازت المدينة!', jester: 'فاز الجوكر!' };
+    openModal(`<h3>انتهت الجولة</h3><p style="font-size:18px;color:var(--gold)">${wMap[state.winner] || ''}</p><button class="btn" onclick="location.reload()">لعب جولة جديدة</button>`);
+  }
+}
+
+function updateTimer(sec) {
+  const el = document.getElementById('timerLabel');
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  el.textContent = `${m}:${s}`;
+  el.classList.toggle('urgent', sec <= 10 && sec > 0);
+}
+
+socket.on('room:state', (state) => {
+  const prevPhase = roomState?.phase;
+  roomState = state;
+  if (state.phase === 'WAITING_ROOM') renderWaiting(state);
+  else {
+    renderGame(state);
+    if (prevPhase === 'WAITING_ROOM' && state.phase === 'ROLE_REVEAL') showRoleModal();
+  }
+});
+
+socket.on('room:tick', ({ secondsLeft }) => updateTimer(secondsLeft));
+
+socket.on('chat:message', ({ sender, text, system }) => {
+  const box = document.getElementById('chatMsgs');
+  const div = document.createElement('div');
+  div.className = system ? 'msg-sys' : '';
+  div.innerHTML = `<strong>${sender}:</strong> ${text}`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  if (system) speak(text);
+});
+
+socket.on('detective:result', ({ targetName, isMafia }) => {
+  openModal(`<h3>نتيجة الفحص</h3><p>${targetName}: <strong style="color:${isMafia ? '#ff5c77' : '#5ce077'}">${isMafia ? 'من المافيا!' : 'بريء / ليس من المافيا'}</strong></p><button class="btn" onclick="closeModal()">حسناً</button>`);
+});
+</script>
+</body>
+</html>
