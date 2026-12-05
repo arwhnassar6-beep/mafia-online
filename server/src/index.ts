@@ -1,5 +1,6 @@
 import express from 'express';
 import http from 'http';
+import path from 'path';
 import cors from 'cors';
 import { Server } from 'socket.io';
 import { AccessToken } from 'livekit-server-sdk';
@@ -15,6 +16,7 @@ import {
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.use(express.static(path.join(__dirname, '../public')));
 
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
@@ -297,6 +299,25 @@ io.on('connection', (socket) => {
       }
     }
     broadcastRoom(room);
+  });
+  socket.on('chat:send', ({ code, playerId, text }) => {
+    const room = rooms.get(code);
+    if (!room || !text) return;
+    const p = room.players.find(pl => pl.id === playerId);
+    if (!p) return;
+    if (!p.alive && room.phase !== 'VICTORY' && room.phase !== 'WAITING_ROOM') return;
+    if (p.silenced && (room.phase === 'DAY' || room.phase === 'FINAL_VOTE')) return;
+    io.to(code).emit('chat:message', {
+      sender: p.displayName,
+      text: String(text).slice(0, 280),
+      system: false
+    });
+  });
+
+  socket.on('webrtc:signal', ({ toSocketId, fromSocketId, data }) => {
+    if (toSocketId) {
+      io.to(toSocketId).emit('webrtc:signal', { fromSocketId: socket.id, data });
+    }
   });
 });
 
